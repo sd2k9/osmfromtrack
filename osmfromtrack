@@ -932,8 +932,13 @@ def get_bbox_from_gpx(gpxfile, coords):
     # Now do the examination
     # for trkpt in get_xml_element_by_tag(xml=xml_content.getroot(), tag='trkpt'):
     for trkpt in get_xml_element_by_tag(xml=xml_content, tag='trkpt'):
-        lat = float(trkpt.attrib['lat'])
-        lon = float(trkpt.attrib['lon'])
+        try:
+            lat = float(trkpt.attrib['lat'])
+            lon = float(trkpt.attrib['lon'])
+        except (KeyError, ValueError):
+            raise ValueError("Missing or invalid track point coordinates")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("Track point coordinates out of range")
         # Debug: print("lat={0}, lon={1}".format(lat, lon))
         if lat > lat_max:
             lat_max = lat
@@ -943,14 +948,9 @@ def get_bbox_from_gpx(gpxfile, coords):
             lon_max = lon
         if lon < lon_min:
             lon_min = lon
+    if lat_min > lat_max:
+        raise ValueError("No track points (<trkpt>) found")
     pinfo("   Extracted Bounding Box: (lat, lon)=({0:f}, {1:f}) - ({2:f}, {3:f})".format(lat_min, lon_min, lat_max, lon_max) )
-
-    # Basic error check
-    # All pre-defaults are overwritten with actual values?
-    assert (lat_max != -999.9) and (lon_max != -999.9) and (lat_min != +999.9) and (lon_min != +999.9)
-    # Check for coordinates in bounds
-    assert (lat_max <= 90) and (lat_min >= -90)
-    assert (lon_max <= 180) and (lon_min >= -180)
 
     # Calculate margins - Thanks to Stack Overflow
     lat_margin = opts['gpx_margin'] * 360.0 / 40008000.0
@@ -977,7 +977,11 @@ def main():
         # Need to get it from GPX file(s), yeah
         gpxcoords = {}           # Temporary coordinates from file
         for gpxfile in coords['gpxfiles']:
-            get_bbox_from_gpx(gpxfile=gpxfile, coords=gpxcoords)
+            try:
+                get_bbox_from_gpx(gpxfile=gpxfile, coords=gpxcoords)
+            except ValueError as err:
+                perror("Error reading GPX file {0}: {1}".format(gpxfile, err))
+                return 1
             # Debug
             # print("DEBUG: gpxcoords=", gpxcoords)
             # print("DEBUG: coords/pre=", coords)
